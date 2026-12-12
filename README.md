@@ -11,8 +11,8 @@ fbq -q -j 4 -i a.sql -i b.sql -i c.sql -i d.sql <db>     # four attachments, out
 fbq --cells <db>                                         # the cell protocol, for a driving script
 ```
 
-**Status: a first milestone, not a finished replacement.** What is compatible is what the
-differential test proves, no more; what is missing is listed under
+**Status: close to a replacement for scripts, young for everything else.** What is compatible is
+what the differential test proves, no more; what is missing is listed under
 [Not implemented](#not-implemented). Tested against Firebird 6 only.
 
 ## How compatible
@@ -21,31 +21,49 @@ differential test proves, no more; what is missing is listed under
 each against a freshly created database, and compares stdout, stderr, the exit code, the way the
 two streams interleave under `2>&1`, and the files written with `OUTPUT` - byte for byte.
 
-At this commit, against Firebird 6.0 (build 2182): **121 scripts, 111 identical, 10 known
+At this commit, against Firebird 6.0 (build 2182): **175 scripts, 165 identical, 10 known
 differences**. The ten are listed with their reasons in
 [tests/known-diff.txt](tests/known-diff.txt):
 
 | scripts | why they differ |
 |--------:|-----------------|
 | 5 | a bad command line switch prints the usage text, and `fbq`'s usage names `fbq` and its own switches |
-| 4 | features that are not implemented: `SHOW`, `HELP`, `-x`, and four `SET` options (see below) |
-| 1 | `SET STATS` prints memory and time figures that differ between any two runs; the layout matches |
+| 3 | figures that are never the same twice: `SET STATS` (memory, time), `SET WIRE_STATS` and `SHOW WIRE_STATISTICS` (packets and bytes; `fbq` sends fewer); the layout matches |
+| 1 | `SHOW DATABASE` prints the creation time of the database, and each tool gets its own scratch database |
+| 1 | `SET BULK_INSERT` is not implemented |
 
-What the 111 cover:
+What the 165 cover:
 
 - **Result grids** for every data type: the integers and `INT128`, `NUMERIC`/`DECIMAL` scales,
   `FLOAT`, `DOUBLE PRECISION`, `DECFLOAT(16/34)`, `DATE`, `TIME`, `TIMESTAMP` with and without
   time zone, `BOOLEAN`, `CHAR`/`VARCHAR` in several character sets, `OCTETS`, BLOBs, arrays,
   `RDB$DB_KEY`; NULLs; column headings and aliases; page breaks (`-pag`); wide rows; empty and
   multiple result sets.
+- **`SHOW`**, every form `isql` has: `TABLES` / `TABLE <name>`, `VIEWS` / `VIEW`, `INDEX` /
+  `INDICES`, `PROCEDURES` / `PROCEDURE`, `FUNCTIONS` / `FUNCTION` (PSQL and legacy external ones),
+  `TRIGGERS` / `TRIGGER`, `DOMAINS` / `DOMAIN`, `GENERATORS` / `SEQUENCES`, `EXCEPTIONS`,
+  `ROLES` / `ROLE`, `GRANTS`, `CHECK`, `COLLATIONS`, `PACKAGES` / `PACKAGE`, `CONSTANTS`,
+  `SCHEMAS`, `USERS`, `COMMENTS`, `DEPENDENCIES`, `SECCLASSES` (with `DETAIL`), `FILTERS`,
+  `MAPPINGS`, `PUBLICATIONS`, `SYSTEM [<kind>]`, `SQL DIALECT`, `VERSION`, bare `SHOW`; names
+  with and without a schema, quoted names, names outside ASCII, objects of the same name in two
+  schemas, objects that do not exist, an empty database, no database. `SHOW DATABASE` matches
+  line for line except the creation time (see the table above).
+- **`HELP`** and `HELP SET`.
+- **Metadata extraction**, `-x` / `-ex(tract)` / `-a`, with `-d`, `-o`, `-m`, `-s`: schemas,
+  character sets, collations, sequences, domains and their constraints, tables (identity columns,
+  computed columns, arrays, global temporary and external tables, SQL SECURITY), primary, unique
+  and foreign keys, indexes (expression, partial, descending, inactive), views, exceptions,
+  procedures, functions (PSQL and legacy external), packages, triggers (table, database, DDL),
+  blob filters, CHECK constraints, roles, grants, mappings and comments.
 - **`SET`**: `LIST`, `HEADING`, `COUNT`, `PLAN`, `PLANONLY`, `EXPLAIN`, `SQLDA_DISPLAY`,
   `AUTODDL`, `AUTOTERM`, `NAMES`, `BAIL`, `ECHO`, `WIDTH`, `TERM`, `BLOBDISPLAY` / `BLOB`,
-  `MAXROWS`, `SQL DIALECT`, `WARNINGS`, `KEEP_TRAN_PARAMS`, and bare `SET` printing the settings.
+  `MAXROWS`, `SQL DIALECT`, `WARNINGS`, `KEEP_TRAN_PARAMS`, `EXEC_PATH_DISPLAY`,
+  `PER_TABLE_STATS`, and bare `SET` printing the settings.
 - **Commands**: `COMMIT` / `ROLLBACK` (with `RETAIN`), `CONNECT`, `CREATE DATABASE`,
-  `DROP DATABASE`, `INPUT` (nested), `OUTPUT`, `SHELL`, `EXIT`, `QUIT`, `EXPLAIN`,
-  `SHOW VERSION`; DDL under `AUTODDL`; `EXECUTE BLOCK` and `EXECUTE PROCEDURE` output;
-  statements the server handles itself (`SET TRANSACTION`, `SET ROLE`, `SET TIME ZONE`,
-  `SET BIND`, `ALTER SESSION RESET`, ...).
+  `DROP DATABASE`, `INPUT` (nested), `OUTPUT`, `SHELL`, `EXIT`, `QUIT`, `EXPLAIN`, `BLOBDUMP`,
+  `BLOBVIEW` and `EDIT` (with `EDITOR` set to a command that returns at once); DDL under
+  `AUTODDL`; `EXECUTE BLOCK` and `EXECUTE PROCEDURE` output; statements the server handles itself
+  (`SET TRANSACTION`, `SET ROLE`, `SET TIME ZONE`, `SET BIND`, `ALTER SESSION RESET`, ...).
 - **The splitter**: terminators and `SET TERM`, `--` and `/* */` comments, quoted strings and
   identifiers, `q'{...}'` literals, CRLF input, a script that ends mid statement, mid string or
   mid comment.
@@ -54,30 +72,46 @@ What the 111 cover:
   `CONNECT`, a wrong password.
 - **Exit codes**, including `-b` / `SET BAIL`.
 - **The command line**: `-q -b -e -u -p -ch -r -r2 -i -o -t -m -m2 -n -s -z -pag -now -nod -autot
-  -c -f -se`, matched by prefix as `isql` matches them (`-pas`, `-password`, ...); a database on the command line or none, with
-  `CONNECT` or `CREATE DATABASE` in the script; input from `-i` or stdin.
+  -c -f -se -x -ex -a -d`, matched by prefix as `isql` matches them (`-pas`, `-password`, ...); a
+  database on the command line or none, with `CONNECT` or `CREATE DATABASE` in the script; input
+  from `-i` or stdin.
 
 A corpus proves what is in it. A script that uses something outside it may differ; a script that
 shows a difference belongs in `tests/corpus/`.
 
+Things `isql` does that `fbq` copies because scripts see them:
+
+- The list of options that a bare `SHOW` prints stays in `isql`'s output buffer and comes out
+  with the next thing written to stdout - so *after* the `Command error: show` line on stderr.
+- `SHOW DEPENDENCIES` names the type of an object from a table of 20 names, and `isql` reads past
+  its end for the newer types. `fbq` prints what the installed `isql` prints there: `(null)` for
+  the condition of a partial index, `DECIMAL` for a package constant.
+- With `-x -s 1` on a dialect 3 database the dialect warning is printed twice.
+
 ## Not implemented
 
-- **`SHOW ...`** (tables, procedures, `SHOW DATABASE`, ...). Only `SHOW VERSION` exists. `fbq`
-  prints `fbq: SHOW is not implemented` to stderr and counts it as an error.
-- **Metadata extraction**: `-x`, `-a`, `-ex(tract)`. `fbq` says so and exits 1.
-- **`HELP`**, **`EDIT`**, **`BLOBDUMP`**, **`BLOBVIEW`**, `ADD`, `COPY`.
-- **`SET EXEC_PATH_DISPLAY`**, **`SET PER_TABLE_STATS`**, **`SET WIRE_STATS`**,
-  **`SET BULK_INSERT`**.
-- **`SET STATS`** prints the same lines as `isql`, with figures read the same way, but two runs
-  never print the same numbers, so this is checked by eye only.
-- **Interactive use.** There is a `SQL>` / `CON>` prompt, and no line editing, no history, no
-  Ctrl-C to cancel a running statement. `fbq` is meant for scripts.
+- **`SET BULK_INSERT`**, **`ADD`** and **`COPY`**. `fbq` prints
+  `fbq: <command> is not implemented` to stderr and counts it as an error.
+- **`EDIT`** without a file name edits the statements read from stdin so far, as in `isql`, but
+  keeps them in memory and writes the temporary file when asked; `isql` appends to a file as it
+  goes. The name of the temporary file (it shows in error trailers) is random in both.
+- **`SHOW USERS`** was only run with the one attachment of the test and the users of the test
+  server's security database.
+- **Global mappings** (`CREATE GLOBAL MAPPING`) are queried as `isql` queries them, but the corpus
+  has none: one would be written to the server's security database.
+- **`SET STATS`**, **`SET WIRE_STATS`**, **`SHOW WIRE_STATISTICS`** print the same lines as
+  `isql`, with figures read the same way, but never the same numbers, so this is checked by eye
+  only.
+- **Interactive use** is new and has no automated test: line editing and history when `fbq` is
+  built with readline or libedit (found at configure time; a plain prompt otherwise), and Ctrl-C
+  cancels the running statement and returns to the prompt (reading a script, it rolls back and
+  ends, as in `isql`). With `-j` Ctrl-C ends the program.
 - **`-tr(usted)`** is an unknown switch, as it is for `isql` on Linux; Windows was not tried.
-- **The usage text** names `fbq`, lists its extra switches and leaves out the extraction ones.
+- **The usage text** names `fbq` and lists its extra switches.
 - **`ISQL Version:`** (`-z`, `SHOW VERSION`) prints the *client library's* version. It is the
   same text when `isql` and the library come from one installation.
-- Only Firebird 6 was tested; the output of `SET SQLDA_DISPLAY` and of schema-qualified names
-  follows that version.
+- Only Firebird 6 was tested; `SHOW`, the extract and `SET SQLDA_DISPLAY` query and print
+  schema-qualified names as that version does, and will not work against older servers.
 
 ## Build
 
@@ -87,7 +121,9 @@ cmake -B build && cmake --build build -j
 ```
 
 Needs a C++20 compiler, CMake 3.20+, the Boost headers (no compiled Boost library) and a Firebird
-client: headers in `/opt/firebird/include`, `libfbclient` in `/opt/firebird/lib`. Elsewhere:
+client: headers in `/opt/firebird/include`, `libfbclient` in `/opt/firebird/lib`. GNU readline or
+libedit is used for line editing at a terminal when CMake finds one (`-DFBQ_LINE_EDITING=OFF`
+leaves it out). Elsewhere:
 
 ```sh
 cmake -B build -DFIREBIRD_INCLUDE_DIR=/usr/include -DFIREBIRD_LIB_DIR=/usr/lib/x86_64-linux-gnu
@@ -139,22 +175,27 @@ not a benchmark:
 
 | case                                             |   isql |    fbq | fbq is |
 |--------------------------------------------------|-------:|-------:|-------:|
-| one script, 3000 short statements                | 3.29 s | 2.71 s |  1.22x |
-| one fetch, 300 000 rows of 6 columns (36 MB)     | 1.53 s | 1.04 s |  1.47x |
-| 8 scripts, one after another (`-j 1`)            | 7.97 s | 7.59 s |  1.05x |
-| 8 scripts, `fbq -j 4` against `isql` in sequence | 7.97 s | 3.42 s |  2.33x |
-| 8 scripts, `fbq -j 4` against 4 `isql` at a time | 3.07 s | 3.42 s |  0.90x |
+| one script, 3000 short statements                | 1.81 s | 1.53 s |  1.19x |
+| one fetch, 300 000 rows of 6 columns (36 MB)     | 1.08 s | 0.61 s |  1.76x |
+| 8 scripts, one after another (`-j 1`)            | 6.59 s | 5.69 s |  1.16x |
 
 Read honestly:
 
-- **Short statements are bound by the server round trips**, which `fbq` makes in the same number
-  as `isql` (a prepare and an execute per statement). On a quiet machine the two were within a
-  few percent of each other.
+- **Short statements are bound by the server round trips.** `isql` makes two per statement (a
+  prepare and an execute). `fbq` makes one for a plain `INSERT`, `UPDATE`, `DELETE` or `MERGE` -
+  no `RETURNING`, no parameter, and no `SET` option that needs the prepared statement (`PLAN`,
+  `COUNT`, `STATS`, ...) - by executing it immediately; everything else takes the same two. In
+  the script above (a third inserts, a third selects, a third updates) that was worth about 5%
+  on localhost: 1.53 s with it, 1.60 s without (`FBQ_FAST_DML=0` turns it off), with `isql`
+  between 1.65 s and 1.81 s over the same runs. Over a real network the share of the round trips
+  is larger.
 - **Large fetches are faster** because `fbq` buffers its output and formats the common types
-  without `printf`; about 1.5x to 1.7x across runs.
-- **`-j` buys what running the scripts in parallel buys**: 2.2x to 3x over one after another
-  here, with scripts whose time is mostly the server's. Starting several `isql` processes from
-  the shell (`xargs -P`) is as fast; what `-j` adds is one process and output in a defined order.
+  without `printf`; about 1.5x to 1.8x across runs.
+- **`-j` buys what running the scripts in parallel buys.** The parallel figures of this run are
+  left out: single runs of `fbq -j 4` and of four `isql` under `xargs -P` took about 2.0 s and
+  2.2 s, but one run of each came back in a fraction of a second, which is not believable and was
+  not explained. Starting several `isql` processes from the shell is about as fast; what `-j`
+  adds is one process and output in a defined order.
 
 ### The cell protocol: `--cells`
 

@@ -1,0 +1,3 @@
+--! args: -x
+--! setup: sub/meta_more.sql
+-- names outside ASCII, read without a connection character set

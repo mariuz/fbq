@@ -1,0 +1,23 @@
+-- SET EXEC_PATH_DISPLAY and the SET listing; the per-table and wire statistics have scripts of their own
+create table so (id integer, b varchar(10));
+insert into so values (1, 'text');
+commit;
+set;
+set exec_path_display blr;
+select id from so;
+insert into so values (2, 'two');
+set exec_path_display off;
+select id from so;
+set exec_path_display;
+set exec_path_display nonsense;
+set exec_path_display blr extra;
+set per_table_stats on;
+set wire_stats on;
+set;
+set per_table off;
+set wire off;
+set per_tab;
+set wire;
+set;
+set per_table_stats nonsense;
+set wire_stats nonsense;

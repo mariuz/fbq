@@ -1,0 +1,3 @@
+--! args: -x -o ex_out.txt
+--! files: ex_out.txt
+--! setup: sub/meta_schema.sql

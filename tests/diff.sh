@@ -13,6 +13,9 @@
 #   --! stdin: yes         feed the script on stdin instead of -i
 #   --! nodb: yes          no database on the command line
 #   --! files: a.txt ...   files the script writes; compared too
+#   --! setup: a.sql       a script (in tests/corpus) that isql runs first, to
+#                          fill the scratch database for both tools
+#   --! env: NAME=value    environment for the tool, e.g. EDITOR=true
 # In a script @DB@ is the scratch database and @DB2@ one that does not exist
 # yet (for CREATE DATABASE).
 #
@@ -65,20 +68,25 @@ run_one()
 	drop_db "$dbfile2"
 	echo "create database '$db';" | "$ISQL" -q >/dev/null 2>&1 || { echo "cannot create $db" >&2; return 2; }
 
+	local setup env
+	setup=$(directive "$dir/$script" setup)
+	env=$(directive "$dir/$script" env)
+	[ -n "$setup" ] && (cd "$dir" && "$ISQL" -q -i "$setup" "$db" >setup.log 2>&1)
+
 	(
 		cd "$dir" || exit 2
 		# shellcheck disable=SC2086
 		if [ "$mode" = split ]; then
 			if [ ${#input[@]} -eq 0 ]; then
-				"$binary" $args "${dbarg[@]}" <"$script" >stdout.txt 2>stderr.txt
+				env $env "$binary" $args "${dbarg[@]}" <"$script" >stdout.txt 2>stderr.txt
 			else
-				"$binary" $args "${input[@]}" "${dbarg[@]}" </dev/null >stdout.txt 2>stderr.txt
+				env $env "$binary" $args "${input[@]}" "${dbarg[@]}" </dev/null >stdout.txt 2>stderr.txt
 			fi
 		else
 			if [ ${#input[@]} -eq 0 ]; then
-				"$binary" $args "${dbarg[@]}" <"$script" >stdout.txt 2>&1
+				env $env "$binary" $args "${dbarg[@]}" <"$script" >stdout.txt 2>&1
 			else
-				"$binary" $args "${input[@]}" "${dbarg[@]}" </dev/null >stdout.txt 2>&1
+				env $env "$binary" $args "${input[@]}" "${dbarg[@]}" </dev/null >stdout.txt 2>&1
 			fi
 		fi
 		echo $? >exit.txt

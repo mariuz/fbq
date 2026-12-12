@@ -5,8 +5,8 @@ switch_dup	a bad switch prints the usage text, and fbq's usage names fbq and its
 switch_noarg	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
 switch_unknown	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
 stats	SET STATS prints memory and time figures that differ from run to run (two isql runs differ too); the layout is the same
-unsupported_help	HELP is not implemented
-unsupported_show	SHOW (other than SHOW VERSION) is not implemented
-unsupported_extract	metadata extraction (-x, -a) is not implemented; fbq says so and exits 1
-unsupported_misc	SET EXEC_PATH_DISPLAY, PER_TABLE_STATS, WIRE_STATS and BULK_INSERT are not implemented; fbq says so on stderr and counts an error
 switch_fetch_password_bad	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
+show_database	SHOW DATABASE prints the creation time of the scratch database, and each run has its own; everything else on it is the same (the script passes when both databases are created within the same second)
+show_wire_stats	SHOW WIRE_STATISTICS counts the packets of the session so far, and fbq attaches with one packet less than isql; the layout is the same
+wire_stats	SET WIRE_STATS counts packets and bytes, and fbq sends a statement in fewer packets than isql; the layout is the same
+unsupported_misc	SET BULK_INSERT is not implemented; fbq says so on stderr and counts an error

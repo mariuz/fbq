@@ -1,0 +1,15 @@
+input sub/meta_schema.sql;
+show system;
+show system tables;
+show system table;
+show system functions;
+show system procedures;
+show system packages;
+show system collations;
+show system collates;
+show system roles;
+show system schemas;
+show system publications;
+show system triggers;
+show sys;
+show system nonsense;

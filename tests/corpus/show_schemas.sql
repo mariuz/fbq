@@ -1,0 +1,67 @@
+create schema s1;
+create schema "Sch Two" default character set win1252 default sql security definer;
+comment on schema s1 is 'first';
+create domain s1.d_one as varchar(10);
+create table s1.t (id integer primary key, v s1.d_one, constraint t_ck check (id > 0));
+create table "Sch Two".t (id integer primary key, ref integer references s1.t (id), c char(5));
+create table t (id integer, r integer references "Sch Two".t (id));
+create index t_v on s1.t (v);
+create view s1.v as select id from s1.t;
+create sequence s1.g;
+create exception s1.e 'boom';
+set term ^;
+create procedure s1.p (a s1.d_one) returns (r type of column s1.t.id) as begin r = 1; suspend; end^
+create function "Sch Two".f (a integer) returns integer as begin return a; end^
+create trigger s1.t_bi for s1.t before insert as begin end^
+create package s1.pk as begin procedure q; end^
+set term ;^
+grant select on s1.t to public;
+grant usage on schema s1 to user fbq_user_a;
+commit;
+show schemas;
+show schema s1;
+show schema "Sch Two";
+show tables;
+show table t;
+show table s1.t;
+show table "Sch Two".t;
+show views;
+show view s1.v;
+show view v;
+show domains;
+show domain s1.d_one;
+show domain d_one;
+show indices;
+show index t;
+show index s1.t;
+show index s1.t_v;
+show procedures;
+show procedure s1.p;
+show procedure p;
+show functions;
+show function "Sch Two".f;
+show function f;
+show triggers;
+show trigger s1.t_bi;
+show trigger t_bi;
+show generators;
+show generator s1.g;
+show exceptions;
+show exception s1.e;
+show packages;
+show package s1.pk;
+show package pk;
+show grants;
+show grants s1.t;
+show check s1.t;
+show check t;
+show comments;
+show dependencies s1.t;
+show dependencies t;
+show secclasses s1.t;
+show secclasses t;
+show secclasses s1;
+set search_path to s1, system;
+show tables;
+show table t;
+show procedure p;

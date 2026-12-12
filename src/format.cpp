@@ -357,6 +357,16 @@ namespace fbq
 		}
 	}  // namespace
 
+	unsigned textCharLength(unsigned charSet, unsigned length, const char* text)
+	{
+		return charLength(charSet, length, text);
+	}
+
+	void textPad(std::string& out, unsigned charSet, unsigned length, const char* text, unsigned width, bool right)
+	{
+		pad(out, charSet, length, text, width, right);
+	}
+
 	// The print width of every column.
 	void Session::computeWidths(std::vector<Column>& columns)
 	{
@@ -1043,7 +1053,8 @@ namespace fbq
 	}
 
 	// The contents of a BLOB, when SET BLOBDISPLAY selects its subtype.
-	Session::State Session::printBlob(const Column& column, const ISC_QUAD* blobId, int subType)
+	Session::State Session::printBlob(const Column& column, const ISC_QUAD* blobId, int subType,
+		fb::ITransaction* transaction)
 	{
 		ISC_QUAD id;
 		std::memcpy(&id, blobId, sizeof(id));
@@ -1063,7 +1074,8 @@ namespace fbq
 		bpb[3] = static_cast<unsigned char>(column.subType);
 
 		fb::IBlob* blob =
-			db->openBlob(&status, userTransaction, &id, filtered ? sizeof(bpb) : 0, filtered ? bpb : nullptr);
+			db->openBlob(&status, transaction ? transaction : userTransaction, &id, filtered ? sizeof(bpb) : 0,
+				filtered ? bpb : nullptr);
 
 		if (errmsg())
 			return ERR;

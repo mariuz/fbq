@@ -115,7 +115,10 @@ namespace fbq
 			OUTPUT,
 			SHELL,
 			EXPLAIN,
-			SHOW_VERSION,
+			SHOW,
+			HELP,
+			BLOB,  // BLOBDUMP (hasArg: arg2 is the file) and BLOBVIEW; arg is the blob id
+			EDIT,
 			UNSUPPORTED,  // an isql command fbq does not implement
 			SET,          // SET alone: print the settings
 			SET_AUTODDL,
@@ -136,6 +139,9 @@ namespace fbq
 			SET_SQL_DIALECT,
 			SET_SQLDA_DISPLAY,
 			SET_STATS,
+			SET_PER_TABLE_STATS,
+			SET_WIRE_STATS,
+			SET_EXEC_PATH_DISPLAY,
 			SET_TERM,
 			SET_TIME,
 			SET_TRANSACTION,
@@ -143,7 +149,46 @@ namespace fbq
 			SET_WIDTH
 		};
 
+		// SHOW <what>
+		enum Show
+		{
+			SHOW_OPTIONS,  // SHOW alone: the list of what can be shown
+			SHOW_CHECKS,
+			SHOW_COLLATIONS,
+			SHOW_COMMENTS,
+			SHOW_CONSTANTS,
+			SHOW_DATABASE,
+			SHOW_DEPENDENCIES,
+			SHOW_DOMAINS,
+			SHOW_EXCEPTIONS,
+			SHOW_FILTERS,
+			SHOW_FUNCTIONS,
+			SHOW_GENERATORS,
+			SHOW_GRANTS,
+			SHOW_INDEXES,
+			SHOW_MAPPINGS,
+			SHOW_PACKAGES,
+			SHOW_PROCEDURES,
+			SHOW_PUBLICATIONS,
+			SHOW_ROLES,
+			SHOW_SCHEMAS,
+			SHOW_SECCLASSES,
+			SHOW_SQL_DIALECT,
+			SHOW_SYSTEM,
+			SHOW_TABLES,
+			SHOW_TRIGGERS,
+			SHOW_USERS,
+			SHOW_VERSION,
+			SHOW_VIEWS,
+			SHOW_WIRE_STATS
+		};
+
 		Kind kind = NONE;
+		Show show = SHOW_OPTIONS;
+		bool hasName = false;                // SHOW: a name was given
+		std::string schema, package, object;  // SHOW: that name
+		bool detail = false;                 // SHOW SECCLASSES ... DETAIL
+		int objectType = -1;                 // SHOW SYSTEM <type>
 		std::string arg;          // the argument, or the whole text
 		std::string arg2;         // SET WIDTH: the width
 		bool hasArg = false;      // an optional argument was given

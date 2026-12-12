@@ -1,6 +1,10 @@
 // The session: input, frontend commands, connections and transactions.
 #include "session.h"
 
+#include "meta.h"
+
+#include <utility>
+
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -63,37 +67,6 @@ namespace fbq
 		}
 	}  // namespace
 
-	// How isql writes a metadata name: quoted unless it is a plain upper-case
-	// identifier.  (isql also quotes SQL keywords; charset names are none.)
-	std::string nameToString(const std::string& name)
-	{
-		if (name.empty())
-			return {};
-
-		bool needQuotes = name[0] < 'A' || name[0] > 'Z';
-
-		for (const char c : name)
-		{
-			if ((c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '$')
-				needQuotes = true;
-		}
-
-		if (!needQuotes)
-			return name;
-
-		std::string quoted = "\"";
-
-		for (const char c : name)
-		{
-			quoted += c;
-
-			if (c == '"')
-				quoted += c;
-		}
-
-		return quoted + "\"";
-	}
-
 	ClientLibrary::ClientLibrary(const std::string& name)
 		: library{name, boost::dll::load_mode::append_decorations | boost::dll::load_mode::search_system_folders},
 		  client{library},
@@ -103,6 +76,17 @@ namespace fbq
 		interpret = library.get<ISC_LONG(ISC_SCHAR*, unsigned, const ISC_STATUS**)>("fb_interpret");
 		sqlState = library.get<void(char*, const ISC_STATUS*)>("fb_sqlstate");
 		clientVersion = library.get<void(ISC_SCHAR*)>("isc_get_client_version");
+
+		if (library.has("KEYWORD_stringIsAToken"))
+			isKeyword = library.get<bool(const char*)>("KEYWORD_stringIsAToken");
+
+		setKeywordCheck(isKeyword);
+
+		if (library.has("fb_shutdown_callback"))
+		{
+			shutdownCallback = library.get<ISC_STATUS(ISC_STATUS*, int (*)(const int, const int, void*), const int, void*)>(
+				"fb_shutdown_callback");
+		}
 
 		fb::IStatus* raw = master->getStatus();
 		fb::CheckStatusWrapper status{raw};
@@ -266,12 +250,20 @@ namespace fbq
 
 	Session::~Session()
 	{
+		releaseInterrupt();
+
+		if (!historyFile.empty())
+			::unlink(historyFile.c_str());
+
 		flushOutput();
 		rawStatus->dispose();
 	}
 
 	void Session::outf(const char* format, ...)
 	{
+		if (!pendingOut.empty())
+			writePending();
+
 		va_list args;
 		va_start(args, format);
 		outChannel->write(formatv(format, args));
@@ -298,6 +290,13 @@ namespace fbq
 
 		if (errChannel == stderrChannel)
 			errChannel->flush();
+	}
+
+	void Session::writePending()
+	{
+		const std::string text = std::move(pendingOut);
+		pendingOut.clear();
+		outChannel->write(text);
 	}
 
 	void Session::flushOutput()
@@ -434,14 +433,27 @@ namespace fbq
 		column = 0;
 		auto& input = inputs.back();
 
-		if (interactive && !inputFile)
+		unsigned ends = 0;
+
+		if (interactive && !inputFile && input.isStdin && lineEditingAvailable())
 		{
-			stdoutChannel->write(prompt);
-			stdoutChannel->flush();
+			// the editor shows the prompt itself
+			flushOutput();
+			stderrChannel->flush();
+			haveLine = readTerminalLine(prompt.c_str(), currentLine);
+			ends = haveLine ? 1 : 0;
+		}
+		else
+		{
+			if (interactive && !inputFile)
+			{
+				stdoutChannel->write(prompt);
+				stdoutChannel->flush();
+			}
+
+			haveLine = input.reader->next(currentLine, ends, input.isStdin ? stdoutChannel : nullptr);
 		}
 
-		unsigned ends = 0;
-		haveLine = input.reader->next(currentLine, ends, input.isStdin ? stdoutChannel : nullptr);
 		input.aux += ends;
 
 		if (haveLine && echo)
@@ -566,6 +578,9 @@ namespace fbq
 		if (versionInfo)
 			outf("ISQL Version: %s\n", lib.version().c_str());
 
+		if (handleInterrupt)
+			catchInterrupt();
+
 		newDatabase(dbName, user.c_str(), password.c_str(), numBuffers, role.c_str(), true);
 		dbCheck();
 
@@ -577,6 +592,22 @@ namespace fbq
 			{
 				finish(false);
 				break;
+			}
+
+			// Ctrl-C at a terminal: drop the input files, back to the prompt.
+			if (interruptFlag)
+			{
+				interruptFlag = false;
+
+				if (inputFile)
+				{
+					while (inputs.size() > 1 && !inputs.back().isStdin)
+						inputs.pop_back();
+
+					inputFile = false;
+					lexer.reset();
+					column = -1;
+				}
 			}
 
 			Lexer::Statement text;
@@ -605,6 +636,10 @@ namespace fbq
 			switch (ret)
 			{
 				case CONT:
+				{
+					// what EDIT shows: the statements that came from stdin
+					const bool fromStdin = inputs.back().isStdin;
+
 					switch (processStatement(autoTerm ? text.withSemicolon : text.withoutTerm))
 					{
 						case TRUNCATED:
@@ -616,12 +651,15 @@ namespace fbq
 
 							if (!interactive && bail)
 								abortFlag = true;
-							break;
+							[[fallthrough]];
 
 						default:
+							if (fromStdin)
+								history.push_back(autoTerm ? text.withSemicolon : text.withoutTerm + term);
 							break;
 					}
 					break;
+				}
 
 				case END:
 				case FOUND_EOF:
@@ -646,6 +684,12 @@ namespace fbq
 					break;
 			}
 		}
+
+		if (!pendingOut.empty())
+			writePending();
+
+		if (!pendingStdout.empty())
+			stdoutChannel->write(std::exchange(pendingStdout, {}));
 
 		flushOutput();
 		return exitValue;
@@ -777,8 +821,20 @@ namespace fbq
 				ret = shell(command.arg);
 				break;
 
-			case Command::SHOW_VERSION:
-				ret = showVersion();
+			case Command::SHOW:
+				ret = showCommand(command);
+				break;
+
+			case Command::HELP:
+				ret = help(command);
+				break;
+
+			case Command::BLOB:
+				ret = blobEdit(command);
+				break;
+
+			case Command::EDIT:
+				ret = edit(command);
 				break;
 
 			case Command::UNSUPPORTED:
@@ -897,6 +953,18 @@ namespace fbq
 				ret = setFlag(command, stats);
 				break;
 
+			case Command::SET_PER_TABLE_STATS:
+				ret = setFlag(command, perTableStats);
+				break;
+
+			case Command::SET_WIRE_STATS:
+				ret = setFlag(command, wireStats);
+				break;
+
+			case Command::SET_EXEC_PATH_DISPLAY:
+				ret = setExecPathDisplay(command);
+				break;
+
 			case Command::SET_TERM:
 				ret = setTerm(command);
 				break;
@@ -917,6 +985,10 @@ namespace fbq
 				ret = setWidth(command);
 				break;
 		}
+
+		// a transaction started for the command ends with it
+		if (feTransaction)
+			commit(feTransaction);
 
 		if (ret == ERR)
 			errLine("Command error: " + (badDialect.empty() ? text : badDialect));
@@ -1086,8 +1158,8 @@ namespace fbq
 		const auto flag = [&](const char* name, bool value) { outf("%-25s%s\n", name, value ? "ON" : "OFF"); };
 
 		flag("Print statistics:", stats);
-		flag("Print per-table stats:", false);
-		flag("Print wire stats:", false);
+		flag("Print per-table stats:", perTableStats);
+		flag("Print wire stats:", wireStats);
 		flag("Echo commands:", echo);
 		flag("List format:", list);
 		flag("Show Row Count:", count);
@@ -1380,6 +1452,8 @@ namespace fbq
 		dbName.clear();
 		ddlTransaction = userTransaction = nullptr;
 		dbDialect = 0;
+		reReadDbOwner = true;
+		tableNames.clear();
 		dialectSpoken = 0;
 	}
 
@@ -1528,6 +1602,9 @@ namespace fbq
 			sqlDialect = dialectSpoken;
 
 		dbDialect = dialectSpoken > 0 ? dialectSpoken : 1;
+
+		if (execPathDisplay)
+			execSetDebugCommand();
 	}
 
 	Session::State Session::createDatabase(const Command& command)
@@ -1638,6 +1715,8 @@ namespace fbq
 		userTransaction = ddlTransaction = nullptr;
 		statement = nullptr;
 		dbDialect = 0;
+		reReadDbOwner = true;
+		tableNames.clear();
 		dialectSpoken = 0;
 		dbName.clear();
 		db = nullptr;
@@ -1684,6 +1763,12 @@ namespace fbq
 				return FAIL;
 			}
 
+			// what isql left unflushed stays with its stream
+			if (outChannel == stdoutChannel)
+				pendingStdout += std::exchange(pendingOut, {});
+			else if (!pendingOut.empty())
+				writePending();
+
 			flushOutput();
 			outFile = std::make_unique<FileChannel>(fp, true);
 			outChannel = outFile.get();
@@ -1697,8 +1782,12 @@ namespace fbq
 		else if (outChannel != stdoutChannel)
 		{
 			// back to stdout
+			if (!pendingOut.empty())
+				writePending();
+
 			outChannel = stdoutChannel;
 			outFile.reset();
+			pendingOut = std::exchange(pendingStdout, {});
 
 			if (mergeStderr)
 				errChannel = outChannel;
@@ -1791,6 +1880,13 @@ namespace fbq
 	bool Session::startDdlTransaction()
 	{
 		return startTransaction(ddlTransaction, sizeof(DDL_TPB), DDL_TPB);
+	}
+
+	// fbTrans: started for a frontend command that reads metadata, committed
+	// when the command is done.
+	bool Session::frontendTransaction()
+	{
+		return startTransaction(feTransaction, 0, nullptr);
 	}
 
 	bool Session::commit(fb::ITransaction*& transaction)

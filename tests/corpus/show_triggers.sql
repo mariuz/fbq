@@ -1,0 +1,15 @@
+input sub/meta_schema.sql;
+show triggers;
+show trigger;
+show trig;
+show trigger customers_bi;
+show trigger customers_aud;
+show trigger orders_bu;
+show trigger "Mixed Trg";
+show trigger db_connect;
+show trigger db_tx;
+show trigger ddl_any;
+show trigger ddl_some;
+show trigger public.customers_bi;
+show trigger customers;
+show trigger nosuch;

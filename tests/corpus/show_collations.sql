@@ -1,0 +1,10 @@
+input sub/meta_schema.sql;
+show collations;
+show collation;
+show collate;
+show collation uni_ai;
+show collation w_pt;
+show collation public.uni_ai;
+show collation unicode_ci;
+show collation system.unicode_ci;
+show collation nosuch;

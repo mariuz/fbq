@@ -106,11 +106,14 @@ namespace
 
 	const char* const USAGE =
 		"usage:    fbq [options] [<database>]\n"
+		"	-a(ll)                  extract metadata incl. legacy non-SQL tables\n"
 		"	-autot(erm)             use auto statement terminator (set autoterm on)\n"
 		"	-b(ail)                 bail on errors (set bail on)\n"
 		"	-c(ache) <num>          number of cache buffers\n"
 		"	-ch(arset) <charset>    connection charset (set names)\n"
+		"	-d(atabase) <database>  database name to put in script creation\n"
 		"	-e(cho)                 echo commands (set echo on)\n"
+		"	-ex(tract)              extract metadata\n"
 		"	-f(etch_password)       fetch password from file\n"
 		"	-i(nput) <file>         input file (set input); may be repeated\n"
 		"	-m(erge)                merge standard error\n"
@@ -128,6 +131,7 @@ namespace
 		"	-s(qldialect) <dialect> SQL dialect (set sql dialect)\n"
 		"	-t(erminator) <term>    command terminator (set term)\n"
 		"	-u(ser) <user>          user name\n"
+		"	-x                      extract metadata\n"
 		"	-z                      show program and server version\n"
 		"fbq only:\n"
 		"	-j <n>                  run the input files <n> at a time, one attachment each\n"
@@ -143,6 +147,14 @@ namespace
 		unsigned jobs = 0;  // 0: -j not given
 		std::string outExt;
 		std::string client = "fbclient";
+
+		enum
+		{
+			NO_EXTRACT,
+			EXTRACT_SQL,
+			EXTRACT_ALL
+		} extract = NO_EXTRACT;
+		std::string targetDb;
 	};
 
 	std::string upper(std::string text)
@@ -367,9 +379,12 @@ namespace
 			switch (entry->id)
 			{
 				case SW_EXTRACT:
+					run.extract = Run::EXTRACT_SQL;
+					break;
+
 				case SW_EXTRACTALL:
-					std::fprintf(stderr, "fbq: metadata extraction (-x, -a) is not implemented\n");
-					std::exit(1);
+					run.extract = Run::EXTRACT_ALL;
+					break;
 
 				case SW_AUTOTERM:
 					o.autoTerm = true;
@@ -397,7 +412,8 @@ namespace
 					break;
 
 				case SW_DATABASE:
-					// the target database of an extract: nothing to do
+					// the name for the CREATE DATABASE of an extract
+					run.targetDb = value;
 					break;
 
 				case SW_ECHO:
@@ -647,6 +663,14 @@ int main(int argc, char** argv)
 	{
 		ClientLibrary lib{run.client};
 
+		if (run.extract != Run::NO_EXTRACT)
+		{
+			FileChannel outChannel{stdout};
+			FileChannel errChannel{stderr};
+			Session session{lib, run.options, outChannel, errChannel};
+			return session.runExtract(run.extract == Run::EXTRACT_ALL, run.targetDb);
+		}
+
 		if (run.scripts.size() > 1 || (run.jobs && !run.scripts.empty()) || !run.outExt.empty())
 		{
 			if (run.scripts.empty())
@@ -667,6 +691,7 @@ int main(int argc, char** argv)
 		FileChannel outChannel{stdout};
 		FileChannel errChannel{stderr};
 		Session session{lib, run.options, outChannel, errChannel};
+		session.handleInterrupt = true;
 
 		if (!run.scripts.empty() && !session.openInput(run.scripts.front()))
 		{

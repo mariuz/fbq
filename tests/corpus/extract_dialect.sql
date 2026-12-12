@@ -1,0 +1,3 @@
+--! args: -x -s 1
+--! setup: sub/meta_schema.sql
+-- the dialect asked for is not the one of the database: a banner says so

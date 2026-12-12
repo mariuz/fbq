@@ -1,0 +1,2 @@
+--! args: -x -u SYSDBA -p masterkey -r rdb$admin
+--! setup: sub/meta_schema.sql

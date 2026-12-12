@@ -1,0 +1,2 @@
+--! args: -a
+--! setup: sub/meta_schema.sql

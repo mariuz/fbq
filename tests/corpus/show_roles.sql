@@ -1,0 +1,12 @@
+input sub/meta_schema.sql;
+show roles;
+show role;
+show role r_reader;
+show role r_writer;
+show role "r Mixed";
+show role rdb$admin;
+show role nosuch;
+create role r_priv set system privileges to user_management, trace_any_attachment;
+commit;
+show role r_priv;
+show roles;

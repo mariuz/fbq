@@ -1,6 +1,8 @@
 // A statement for the server: prepare, plan, execute, fetch, print.
 #include "session.h"
 
+#include <cctype>
+
 #include <cstring>
 
 namespace fbq
@@ -350,9 +352,25 @@ namespace fbq
 				return ERR;
 		}
 
-		const auto finishStats = [&]() {
+		if (perTableStats)
+			perTableGet(true);
+
+		WireStats wire;
+
+		if (wireStats)
+			getWireStats(wire, true);
+
+		// What isql prints after the statement: SET STATS, PER_TABLE_STATS
+		// and WIRE_STATS.
+		const auto finishStats = [&](bool withWire = true) {
 			if (stats && !printPerformance(before))
 				ret = ERR;
+
+			if (perTableStats)
+				perTableGet(false);
+
+			if (wireStats && withWire)
+				printWireStats(wire, false);
 		};
 
 		// Prepared in the DDL transaction, which sees the newest metadata.
@@ -463,11 +481,14 @@ namespace fbq
 			processPlan();
 
 			if (explainCommand)
-				finishStats();
+				finishStats(false);
 
 			if (planOnly && (!isSelectable || explainCommand))
 				return ret;
 		}
+
+		if (execPathDisplay)
+			processExecPath();
 
 		// Not a select: execute it and be done.
 		if (!isSelectable && !planOnly)
@@ -606,7 +627,7 @@ namespace fbq
 
 			unsigned long lines;
 
-			for (lines = 0;; ++lines)
+			for (lines = 0; !interruptFlag && !abortFlag; ++lines)
 			{
 				if (maxRows != 0 && lines >= maxRows)
 					break;

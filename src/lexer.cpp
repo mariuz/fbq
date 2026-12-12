@@ -404,13 +404,22 @@ namespace fbq
 						if (id.processed.empty())
 							return {};
 
+						result.kind = Command::BLOB;
+						result.arg = id.processed;
+
 						if (command == "BLOBDUMP")
 						{
-							if (fileName() && eof())
-								return unsupported("BLOBDUMP");
+							if (auto file = fileName())
+							{
+								result.arg2 = *file;
+								result.hasArg = true;
+
+								if (eof())
+									return result;
+							}
 						}
 						else if (eof())
-							return unsupported("BLOBVIEW");
+							return result;
 					}
 				}
 				else if (command == "CONNECT")
@@ -445,10 +454,13 @@ namespace fbq
 				}
 				else if (command == "EDIT")
 				{
-					fileName();
+					result.kind = Command::EDIT;
+
+					if (auto file = fileName())
+						result.arg = *file;
 
 					if (eof())
-						return unsupported("EDIT");
+						return result;
 				}
 				else if (command == "EXIT")
 				{
@@ -466,10 +478,17 @@ namespace fbq
 				}
 				else if (command == "HELP" || command == "?")
 				{
+					result.kind = Command::HELP;
+
 					if (const auto token = lexer.token(); token.type == Token::END)
-						return unsupported("HELP");
-					else if (token.type == Token::OTHER && eof())
-						return unsupported("HELP");
+						return result;
+					else if (token.type == Token::OTHER)
+					{
+						result.arg = token.processed;
+
+						if (eof())
+							return result;
+					}
 				}
 				else if (command.length() >= 2 && isPrefix(command, "INPUT"))
 				{
@@ -687,8 +706,8 @@ namespace fbq
 					return *parsed;
 				else if (auto parsed = setOption(text, Command::SET_ECHO, "ECHO"))
 					return *parsed;
-				else if (auto parsed = setOption(text, Command::UNSUPPORTED, "EXEC_PATH_DISPLAY"))
-					return parsed->kind == Command::NONE ? *parsed : unsupported("SET EXEC_PATH_DISPLAY");
+				else if (auto parsed = setOption(text, Command::SET_EXEC_PATH_DISPLAY, "EXEC_PATH_DISPLAY"))
+					return *parsed;
 				else if (auto parsed = setOption(text, Command::SET_EXPLAIN, "EXPLAIN"))
 					return *parsed;
 				else if (auto parsed = setOption(text, Command::SET_HEADING, "HEADING"))
@@ -709,8 +728,8 @@ namespace fbq
 					if (eof())
 						return result;
 				}
-				else if (auto parsed = setOption(text, Command::UNSUPPORTED, "PER_TABLE_STATS", 7))
-					return parsed->kind == Command::NONE ? *parsed : unsupported("SET PER_TABLE_STATS");
+				else if (auto parsed = setOption(text, Command::SET_PER_TABLE_STATS, "PER_TABLE_STATS", 7))
+					return *parsed;
 				else if (auto parsed = setOption(text, Command::SET_PLAN, "PLAN"))
 					return *parsed;
 				else if (auto parsed = setOption(text, Command::SET_PLANONLY, "PLANONLY"))
@@ -773,54 +792,260 @@ namespace fbq
 						return result;
 					}
 				}
-				else if (auto parsed = setOption(text, Command::UNSUPPORTED, "WIRE_STATS", 4))
-					return parsed->kind == Command::NONE ? *parsed : unsupported("SET WIRE_STATS");
+				else if (auto parsed = setOption(text, Command::SET_WIRE_STATS, "WIRE_STATS", 4))
+					return *parsed;
 
 				return {};
 			}
 
-			// SHOW is not implemented, except SHOW VERSION.  What isql would
-			// not accept as a SHOW command either still goes to the server.
+			// [schema.][package.]object
+			bool showQualifiedName(Command& command, bool allowPackage)
+			{
+				auto first = name();
+
+				if (!first)
+					return false;
+
+				command.hasName = true;
+				command.object = *first;
+				auto savePos = lexer.position();
+
+				if (const auto dot = lexer.token(); dot.type == Token::OTHER && dot.raw == ".")
+				{
+					if (auto second = name())
+					{
+						command.schema = command.object;
+						command.object = *second;
+						savePos = lexer.position();
+
+						if (allowPackage)
+						{
+							if (const auto dot2 = lexer.token(); dot2.type == Token::OTHER && dot2.raw == ".")
+							{
+								if (auto third = name())
+								{
+									command.package = command.object;
+									command.object = *third;
+									savePos = lexer.position();
+								}
+							}
+						}
+					}
+				}
+
+				lexer.setPosition(savePos);
+				return true;
+			}
+
+			static Command show(Command::Show what)
+			{
+				Command command;
+				command.kind = Command::SHOW;
+				command.show = what;
+				return command;
+			}
+
+			// SHOW <what> [<name>]: the same words, abbreviations and names
+			// as isql's FrontendParser::parseShow.
 			Command parseShow()
 			{
 				const auto showToken = lexer.token();
 
 				if (showToken.type == Token::END)
-					return unsupported("SHOW");
+					return show(Command::SHOW_OPTIONS);
 
 				if (showToken.type != Token::OTHER)
 					return {};
 
 				const auto& text = showToken.processed;
 
-				if (text == "VER" || text == "VERSION")
+				enum NameKind
 				{
-					if (eof())
-						return simple(Command::SHOW_VERSION);
-
-					return {};
-				}
+					NO_NAME,
+					PLAIN,
+					QUALIFIED,
+					WITH_PACKAGE
+				};
 
 				struct Show
 				{
 					std::string_view name;
 					unsigned minLength;
+					Command::Show what;
+					NameKind nameKind;
 				};
 
 				static constexpr Show shows[] = {
-					{"CHECKS", 5}, {"COLLATES", 7}, {"COLLATIONS", 9}, {"COMMENTS", 7}, {"DATABASE", 0},
-					{"DB", 0}, {"DEPENDENCIES", 5}, {"DEPENDENCY", 5}, {"DOMAINS", 6}, {"EXCEPTIONS", 5},
-					{"FILTERS", 6}, {"FUNCTIONS", 4}, {"INDEXES", 3}, {"INDICES", 0}, {"GENERATORS", 3},
-					{"GRANTS", 5}, {"MAPPINGS", 3}, {"PACKAGES", 4}, {"PROCEDURES", 4}, {"PUBLICATIONS", 3},
-					{"ROLES", 4}, {"SCHEMAS", 4}, {"SECCLASSES", 6}, {"SEQUENCES", 3}, {"SQL", 0},
-					{"SYSTEM", 3}, {"TABLES", 5}, {"TRIGGERS", 4}, {"USERS", 0}, {"VIEWS", 4},
-					{"WIRE_STATISTICS", 9}, {"WIRE_STATS", 0}, {"CONSTANTS", 5},
+					{"CHECKS", 5, Command::SHOW_CHECKS, QUALIFIED},
+					{"COLLATES", 7, Command::SHOW_COLLATIONS, QUALIFIED},
+					{"COLLATIONS", 9, Command::SHOW_COLLATIONS, QUALIFIED},
+					{"COMMENTS", 7, Command::SHOW_COMMENTS, NO_NAME},
+					{"DATABASE", 0, Command::SHOW_DATABASE, NO_NAME},
+					{"DB", 0, Command::SHOW_DATABASE, NO_NAME},
+					{"DEPENDENCIES", 5, Command::SHOW_DEPENDENCIES, QUALIFIED},
+					{"DEPENDENCY", 5, Command::SHOW_DEPENDENCIES, QUALIFIED},
+					{"DOMAINS", 6, Command::SHOW_DOMAINS, QUALIFIED},
+					{"EXCEPTIONS", 5, Command::SHOW_EXCEPTIONS, QUALIFIED},
+					{"FILTERS", 6, Command::SHOW_FILTERS, PLAIN},
+					{"FUNCTIONS", 4, Command::SHOW_FUNCTIONS, WITH_PACKAGE},
+					{"INDEXES", 3, Command::SHOW_INDEXES, QUALIFIED},
+					{"INDICES", 0, Command::SHOW_INDEXES, QUALIFIED},
+					{"GENERATORS", 3, Command::SHOW_GENERATORS, QUALIFIED},
+					{"GRANTS", 5, Command::SHOW_GRANTS, QUALIFIED},
+					{"MAPPINGS", 3, Command::SHOW_MAPPINGS, PLAIN},
+					{"PACKAGES", 4, Command::SHOW_PACKAGES, QUALIFIED},
+					{"PROCEDURES", 4, Command::SHOW_PROCEDURES, WITH_PACKAGE},
+					{"PUBLICATIONS", 3, Command::SHOW_PUBLICATIONS, PLAIN},
+					{"ROLES", 4, Command::SHOW_ROLES, PLAIN},
+					{"SCHEMAS", 4, Command::SHOW_SCHEMAS, PLAIN},
 				};
 
-				for (const auto& show : shows)
+				static constexpr Show moreShows[] = {
+					{"TABLES", 5, Command::SHOW_TABLES, WITH_PACKAGE},
+					{"TRIGGERS", 4, Command::SHOW_TRIGGERS, QUALIFIED},
+					{"USERS", 0, Command::SHOW_USERS, NO_NAME},
+					{"VER", 0, Command::SHOW_VERSION, NO_NAME},
+					{"VERSION", 0, Command::SHOW_VERSION, NO_NAME},
+					{"VIEWS", 4, Command::SHOW_VIEWS, QUALIFIED},
+					{"WIRE_STATISTICS", 9, Command::SHOW_WIRE_STATS, NO_NAME},
+					{"WIRE_STATS", 0, Command::SHOW_WIRE_STATS, NO_NAME},
+				};
+
+				const auto simpleShow = [&](const Show& item) -> std::optional<Command> {
+					if (!matches(text, item.name, item.minLength))
+						return std::nullopt;
+
+					auto command = show(item.what);
+
+					switch (item.nameKind)
+					{
+						case NO_NAME:
+							break;
+
+						case PLAIN:
+							if (auto plain = name())
+							{
+								command.hasName = true;
+								command.object = *plain;
+							}
+							break;
+
+						case QUALIFIED:
+						case WITH_PACKAGE:
+							showQualifiedName(command, item.nameKind == WITH_PACKAGE);
+							break;
+					}
+
+					if (!eof())
+						return Command{};
+
+					return command;
+				};
+
+				for (const auto& item : shows)
 				{
-					if (matches(text, show.name, show.minLength))
-						return unsupported("SHOW");
+					if (auto command = simpleShow(item))
+						return *command;
+				}
+
+				if (matches(text, "SECCLASSES", 6))
+				{
+					auto command = show(Command::SHOW_SECCLASSES);
+					const auto savePos = lexer.position();
+					const auto token = lexer.nameToken();
+
+					if (!(token.type == Token::OTHER && token.raw == "*"))
+					{
+						lexer.setPosition(savePos);
+
+						if (!showQualifiedName(command, false))
+							return {};
+					}
+
+					const auto optDetail = name();
+					command.detail = optDetail && (*optDetail == "DET" || *optDetail == "DETAIL");
+
+					if (!command.detail && optDetail)
+						return {};
+
+					if (eof())
+						return command;
+
+					return {};
+				}
+
+				if (matches(text, "SEQUENCES", 3))
+				{
+					auto command = show(Command::SHOW_GENERATORS);
+					showQualifiedName(command, false);
+					return eof() ? command : Command{};
+				}
+
+				if (text == "SQL")
+				{
+					if (const auto dialect = lexer.token(); dialect.type == Token::OTHER && dialect.processed == "DIALECT")
+					{
+						if (eof())
+							return show(Command::SHOW_SQL_DIALECT);
+					}
+
+					return {};
+				}
+
+				if (matches(text, "SYSTEM", 3))
+				{
+					auto command = show(Command::SHOW_SYSTEM);
+
+					if (const auto type = name())
+					{
+						const auto& word = *type;
+
+						// the codes of jrd/obj.h
+						if (matches(word, "COLLATES", 7) || matches(word, "COLLATIONS", 9))
+							command.objectType = 17;
+						else if (matches(word, "FUNCTIONS", 4))
+							command.objectType = 15;
+						else if (matches(word, "TABLES", 5))
+							command.objectType = 0;
+						else if (matches(word, "ROLES", 4))
+							command.objectType = 13;
+						else if (matches(word, "SCHEMAS", 4))
+							command.objectType = 38;
+						else if (matches(word, "PROCEDURES", 4))
+							command.objectType = 5;
+						else if (matches(word, "PACKAGES", 4))
+							command.objectType = 18;
+						else if (matches(word, "PUBLICATIONS", 3))
+							command.objectType = 103;
+						else
+							return {};
+
+						if (!eof())
+							return {};
+					}
+
+					return command;
+				}
+
+				for (const auto& item : moreShows)
+				{
+					if (auto command = simpleShow(item))
+						return *command;
+				}
+
+				if (matches(text, "CONSTANTS", 5))
+				{
+					auto command = show(Command::SHOW_CONSTANTS);
+					showQualifiedName(command, true);
+
+					// <package>.<constant> was read as <schema>.<constant>
+					if (command.hasName && command.package.empty())
+					{
+						command.package = command.schema;
+						command.schema.clear();
+					}
+
+					return eof() ? command : Command{};
 				}
 
 				return {};

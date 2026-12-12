@@ -1,0 +1,12 @@
+input sub/meta_schema.sql;
+show procedures;
+show procedure;
+show proc;
+show procedure p_simple;
+show proc p_exec;
+show proc "p Mixed";
+show proc pk_util.p_in_pack;
+show proc public.pk_util.p_in_pack;
+show proc public.p_simple;
+show proc nosuch;
+show proc pk_util.nosuch;

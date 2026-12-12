@@ -1,0 +1,11 @@
+input sub/meta_schema.sql;
+show functions;
+show function;
+show func;
+show function f_add;
+show func f_name;
+show func "f Mixed";
+show func pk_util.f_in_pack;
+show func public.f_add;
+show func nosuch;
+show function system.rdb$time_zone_util.database_version;

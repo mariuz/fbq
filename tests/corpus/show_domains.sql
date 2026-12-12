@@ -1,0 +1,14 @@
+input sub/meta_schema.sql;
+show domains;
+show domain;
+show dom;
+show domain d_money;
+show domain d_name;
+show domain d_code;
+show domain d_flag;
+show domain d_arr;
+show domain d_blob;
+show domain "Mixed Dom";
+show domain public.d_money;
+show domain nosuch;
+show domain rdb$relation_name;

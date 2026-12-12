@@ -1,0 +1,17 @@
+input sub/meta_schema.sql;
+show dependencies customers;
+show depen orders;
+show dependencies v_customers;
+show dependencies p_simple;
+show dependencies p_exec;
+show dependencies f_add;
+show dependencies f_name;
+show dependencies pk_util;
+show dependencies customers_bi;
+show dependencies d_money;
+show dependencies g_step;
+show dependencies e_plain;
+show dependencies uni_ai;
+show dependencies public.customers;
+show dependencies nosuch;
+show dependencies;

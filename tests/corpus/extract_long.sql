@@ -1,0 +1,2 @@
+--! args: -extract
+--! setup: sub/meta_schema.sql

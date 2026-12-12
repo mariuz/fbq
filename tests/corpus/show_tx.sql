@@ -1,0 +1,10 @@
+create table stx (id integer);
+set autoddl off;
+create table stx2 (id integer);
+show tables;
+show table stx2;
+insert into stx values (1);
+show table stx;
+rollback;
+show tables;
+select count(*) from stx;

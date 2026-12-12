@@ -16,6 +16,8 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <atomic>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -44,6 +46,10 @@ namespace fbq
 		ISC_LONG (*interpret)(ISC_SCHAR*, unsigned, const ISC_STATUS**);
 		void (*sqlState)(char*, const ISC_STATUS*);
 		void (*clientVersion)(ISC_SCHAR*);
+		// Whether a word is one of the SQL tokens: isql quotes such names.
+		bool (*isKeyword)(const char*) = nullptr;
+		// Registers what the library asks before it shuts down on SIGINT.
+		ISC_STATUS (*shutdownCallback)(ISC_STATUS*, int (*)(const int, const int, void*), const int, void*) = nullptr;
 	};
 
 	// What the command line asked for; the same for every script of a run.
@@ -111,7 +117,19 @@ namespace fbq
 		// Runs the script; returns the exit code.
 		int run();
 
+		// Set before run(): Ctrl-C cancels the running statement (one session
+		// of the process only).
+		bool handleInterrupt = false;
+
+		// -x / -a: the metadata as a script.  The exit code.
+		int runExtract(bool all, const std::string& targetDb);
+
 	private:
+		friend class MetaQuery;
+		friend class Meta;
+		friend class Show;
+		friend class Extract;
+
 		enum State
 		{
 			FOUND_EOF = -1,
@@ -122,6 +140,7 @@ namespace fbq
 			END = 4,
 			SKIP = 5,
 			FAIL = 6,
+			OBJECT_NOT_FOUND = 10,
 			TRUNCATED = 11
 		};
 
@@ -149,8 +168,13 @@ namespace fbq
 		// output
 		void out(std::string_view text)
 		{
+			if (!pendingOut.empty())
+				writePending();
+
 			outChannel->write(text);
 		}
+
+		void writePending();
 
 		void outf(const char* format, ...) __attribute__((format(printf, 2, 3)));
 		void diagf(const char* format, ...) __attribute__((format(printf, 2, 3)));
@@ -186,6 +210,15 @@ namespace fbq
 		State newOutput(const std::string& file);
 		State shell(const std::string& command);
 		State showVersion();
+		State showCommand(const Command& command);
+		State help(const Command& command);
+		State blobEdit(const Command& command);
+
+		// Ctrl-C: see interactive.cpp
+		void catchInterrupt();
+		void releaseInterrupt();
+		static int interruptCallback(const int reason, const int mask, void* arg);
+		State edit(const Command& command);
 		State newTransaction(const std::string& statement);
 
 		// connection
@@ -202,6 +235,7 @@ namespace fbq
 		bool startTransaction(fb::ITransaction*& transaction, unsigned length, const unsigned char* tpb);
 		bool startUserTransaction();
 		bool startDdlTransaction();
+		bool frontendTransaction();
 		bool commit(fb::ITransaction*& transaction);
 		State endTransaction();
 		void rollbackAll();
@@ -221,7 +255,28 @@ namespace fbq
 		void makeHeader(const std::vector<Column>& columns, std::string& header, std::string& underline);
 		State printLine(const std::vector<Column>& columns, const unsigned char* buffer, std::string& line);
 		unsigned printItem(std::string& line, const Column& column, const unsigned char* buffer);
-		State printBlob(const Column& column, const ISC_QUAD* blobId, int subType);
+		State printBlob(const Column& column, const ISC_QUAD* blobId, int subType,
+			fb::ITransaction* transaction = nullptr);
+
+		// SET WIRE_STATS, SHOW WIRE_STATISTICS
+		struct WireStats
+		{
+			unsigned long long sndPackets = 0, rcvPackets = 0, outPackets = 0, inPackets = 0;
+			unsigned long long sndBytes = 0, rcvBytes = 0, outBytes = 0, inBytes = 0, roundtrips = 0;
+		};
+
+		bool getWireStats(WireStats& stats, bool initial);
+		bool printWireStats(WireStats& stats, bool initial);
+
+		// SET PER_TABLE_STATS
+		void perTableGet(bool initial);
+		void perTablePrint();
+		unsigned perTableNames();
+
+		// SET EXEC_PATH_DISPLAY
+		State setExecPathDisplay(const Command& command);
+		State execSetDebugCommand();
+		void processExecPath();
 
 		ClientLibrary& lib;
 		fb::IStatus* rawStatus;
@@ -234,6 +289,21 @@ namespace fbq
 		Channel* errChannel;
 		Channel* diagChannel;
 		std::unique_ptr<FileChannel> outFile;
+		// Text isql leaves in the buffer of its output stream without flushing
+		// it: it comes out with the next thing written there, so after an error
+		// message that follows it.
+		std::string pendingOut;
+		std::string pendingStdout;  // the same, of stdout while OUTPUT names a file
+
+		// EDIT without a file: the SQL statements read from stdin so far
+		std::vector<std::string> history;
+		std::string historyFile;
+
+		bool perTableStats = false, wireStats = false, execPathDisplay = false;
+		// (table id, info item) -> count
+		std::map<std::pair<unsigned, unsigned>, long long> tableStats;
+		bool tableStatsInitialized = false;
+		std::map<unsigned, std::string> tableNames;
 
 		// input
 		std::vector<Input> inputs;
@@ -249,6 +319,9 @@ namespace fbq
 		fb::IAttachment* db = nullptr;
 		fb::ITransaction* userTransaction = nullptr;  // M__trans
 		fb::ITransaction* ddlTransaction = nullptr;   // D__trans
+		fb::ITransaction* feTransaction = nullptr;    // fbTrans: SHOW reads the system tables in it
+		std::string dbOwner;                          // for GRANTED BY
+		bool reReadDbOwner = true;
 		fb::IStatement* statement = nullptr;
 		std::string dbName;
 		unsigned sqlDialect = 0;
@@ -283,11 +356,23 @@ namespace fbq
 		std::vector<std::pair<std::string, unsigned>> widths;
 
 		int exitValue = 0;
-		bool abortFlag = false;
+		std::atomic<bool> abortFlag{false};
+		// Ctrl-C at a terminal: the statement was cancelled, back to the prompt
+		std::atomic<bool> interruptFlag{false};
 		std::vector<unsigned char> rowBuffer;
 	};
 
 	std::string nameToString(const std::string& name);
+	void setKeywordCheck(bool (*check)(const char*));
+
+	// Line editing at a terminal, when fbq was built with readline.
+	bool lineEditingAvailable();
+	bool readTerminalLine(const char* prompt, std::string& line);
+
+	// The length in characters of a text in the connection's character set, and
+	// the text padded (or cut) to a width in characters.
+	unsigned textCharLength(unsigned charSet, unsigned length, const char* text);
+	void textPad(std::string& out, unsigned charSet, unsigned length, const char* text, unsigned width, bool right);
 }  // namespace fbq
 
 #endif

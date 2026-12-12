@@ -1,0 +1,17 @@
+input sub/meta_schema.sql;
+show secclasses customers;
+show secclasses orders;
+show secclasses v_customers;
+show secclasses p_simple;
+show secclasses f_add;
+show secclasses pk_util;
+show secclasses g_step;
+show secclasses e_param;
+show secclasses public;
+show secclasses public.customers;
+show secclasses *;
+show seccla * detail;
+show secclasses customers detail;
+show secclasses p_simple det;
+show secclasses nosuch;
+show secclasses;

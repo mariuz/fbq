@@ -1,0 +1,2 @@
+--! args: -x -m -ch utf8
+--! setup: sub/meta_more.sql

@@ -1,0 +1,21 @@
+create table pts (id integer primary key, v varchar(10));
+create table "Pts Mixed" (id integer);
+create global temporary table pts_gtt (id integer) on commit preserve rows;
+commit;
+set per_table_stats on;
+insert into pts values (1, 'a');
+insert into pts values (2, 'b');
+insert into "Pts Mixed" values (1);
+insert into pts_gtt values (1);
+select * from pts;
+select * from pts where id = 1;
+update pts set v = 'c' where id = 2;
+delete from pts where id = 1;
+select count(*) from pts cross join "Pts Mixed";
+select count(*) from pts_gtt;
+commit;
+select 1 from rdb$database;
+set count on;
+
+set per_table_stats off;
+select * from pts;

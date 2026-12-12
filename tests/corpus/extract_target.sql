@@ -1,0 +1,2 @@
+--! args: -x -d /some/where/new.fdb
+--! setup: sub/meta_schema.sql

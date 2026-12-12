@@ -1,0 +1,13 @@
+input sub/meta_schema.sql;
+show generators;
+show sequences;
+show generator;
+show gen;
+show sequ;
+show generator g_plain;
+show sequence g_step;
+show generator "g Mixed";
+show generator public.g_step;
+select next value for g_step from rdb$database;
+show generator g_step;
+show generator nosuch;

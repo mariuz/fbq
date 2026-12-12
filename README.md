@@ -242,3 +242,7 @@ tests/bench.sh                 # isql against fbq, wall time
 | `src/format.cpp`     | column widths, headings and how each type prints                    |
 | `src/output.h`       | buffered output channels that keep stdout and stderr in order       |
 | `src/cells.cpp`      | the cell protocol                                                   |
+
+## License
+
+Mozilla Public License 2.0 - see [LICENSE](LICENSE). fb-cpp (`extern/fb-cpp`) is a separate project under its own license.

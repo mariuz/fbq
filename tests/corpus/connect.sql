@@ -1,0 +1,35 @@
+--! nodb: yes
+-- no database on the command line
+select 1 from rdb$database;
+set list on;
+create table x (id integer);
+commit;
+connect '@DB@' user 'SYSDBA' password 'masterkey';
+select 2 from rdb$database;
+create table c1 (id integer);
+insert into c1 values (1);
+connect '@DB@';
+select * from c1;
+insert into c1 values (2);
+commit;
+connect "@DB@" user sysdba password masterkey;
+select * from c1;
+commit;
+connect '@DB@' user 'SYSDBA' password 'wrong';
+select 3 from rdb$database;
+connect '@DB@.nosuch';
+select 4 from rdb$database;
+connect '@DB@' password 'masterkey' user 'SYSDBA' role 'RDB$ADMIN';
+select current_role from rdb$database;
+commit;
+connect '@DB@' cache 100;
+select 5 from rdb$database;
+commit;
+connect '@DB@' cache x;
+connect '@DB@' nonsense 1;
+connect '@DB@' user;
+select 6 from rdb$database;
+commit;
+connect;
+connect @DB@;
+select 7 from rdb$database;

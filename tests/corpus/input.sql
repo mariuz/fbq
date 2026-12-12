@@ -1,0 +1,16 @@
+create table ti (id integer);
+insert into ti values (1);
+input 'sub/included.sql';
+select 'back in the main script' from rdb$database;
+select * from nosuch_main;
+input sub/included2.sql;
+in sub/included2.sql;
+input 'sub/nosuch.sql';
+input;
+select * from ti;
+input "sub/nested.sql";
+select 'after nested' from rdb$database;
+select * from nosuch_end;
+input 'sub/unterminated.sql';
+select 'after unterminated' from rdb$database;
+input 'sub/included2.sql'; select 'same line as input' from rdb$database;

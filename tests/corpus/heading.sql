@@ -1,0 +1,18 @@
+create table th (id integer, name varchar(10));
+insert into th select row_number() over (), 'n' || row_number() over () from rdb$types rows 7;
+commit;
+select * from th;
+set heading off;
+select * from th;
+select * from th where id < 0;
+select count(*) from th;
+set heading on;
+select * from th;
+set heading;
+select * from th rows 2;
+set heading;
+select * from th rows 2;
+set heading off;
+set list on;
+select * from th rows 2;
+execute block returns (x integer) as begin x = 1; suspend; end;

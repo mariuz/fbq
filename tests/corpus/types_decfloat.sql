@@ -1,0 +1,17 @@
+create table td (d16 decfloat(16), d34 decfloat(34), h int128, hs numeric(38, 10));
+insert into td values (1.5, 1.5, 15, 1.5);
+insert into td values (-1234567890.123456, -1234567890123456789012345.123456789, -1, -0.0000000001);
+insert into td values (9.999999999999999E384, 9.999999999999999999999999999999999E6144, 170141183460469231731687303715884105727, 1234567890123456789012345678.0123456789);
+insert into td values (1E-383, 1E-6143, 0, 0);
+insert into td values (0, 0, null, null);
+insert into td values (null, null, null, null);
+commit;
+select * from td;
+select d16 from td;
+select d34 from td;
+select h, hs from td;
+select cast(1 as decfloat(16)) / 3, cast(1 as decfloat(34)) / 3 from rdb$database;
+select cast('NaN' as decfloat(16)), cast('Infinity' as decfloat(34)), cast('-Infinity' as decfloat(16)) from rdb$database;
+select cast(d16 as decfloat(34)) a_rather_long_column_alias_for_decfloat, d16 short from td;
+set list on;
+select * from td;

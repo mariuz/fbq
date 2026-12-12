@@ -1,0 +1,23 @@
+--! files: out1.txt out2.txt
+create table o1 (id integer);
+insert into o1 values (1);
+select 'to stdout' from rdb$database;
+output out1.txt;
+select 'to the file' from rdb$database;
+select * from o1;
+select * from nosuch_while_output;
+set plan on;
+select * from o1;
+set plan off;
+output;
+select 'to stdout again' from rdb$database;
+output 'out2.txt';
+select 'second file' from rdb$database;
+output out1.txt;
+select 'appended to the first' from rdb$database;
+out;
+output nosuchdir/x.txt;
+select 'still stdout' from rdb$database;
+outp out2.txt;
+set list on;
+select * from o1;

@@ -1,0 +1,13 @@
+create table wr (id integer, v1 varchar(200), v2 varchar(1000), c1 char(300), u varchar(500) character set utf8);
+insert into wr values (1, 'short', 'short', 'short', 'short');
+insert into wr values (2, rpad('', 200, 'x'), rpad('', 1000, 'y'), rpad('', 300, 'z'), rpad('', 500, 'w'));
+insert into wr values (3, null, null, null, null);
+commit;
+select * from wr;
+select v2 from wr;
+select id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id, id from wr;
+select rpad('', 32000, 'a') from rdb$database;
+select cast('x' as varchar(32765)) from rdb$database;
+set list on;
+select * from wr where id = 2;
+select r.* from rdb$relations r where rdb$relation_name = 'RDB$DATABASE';

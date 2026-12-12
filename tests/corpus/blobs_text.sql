@@ -1,0 +1,47 @@
+create table bt (id integer, t blob sub_type text, b blob sub_type binary, u blob sub_type text character set utf8);
+insert into bt values (1, 'a text blob', 'a binary blob', 'utf8 blob');
+insert into bt values (2, 'line one
+line two
+line three', null, null);
+insert into bt values (3, '', '', '');
+insert into bt values (4, null, null, null);
+insert into bt values (5, 'ends with a newline
+', 'bin', 'u');
+commit;
+select * from bt;
+select id, t from bt;
+select t from bt where id = 1;
+select b from bt where id = 1;
+set blobdisplay all;
+select id, t, b from bt;
+set blobdisplay 0;
+select id, t, b from bt;
+set blobdisplay off;
+select id, t, b from bt;
+set blob 1;
+select id, t from bt where id = 2;
+set blob;
+select id, t from bt where id = 2;
+set blobdisplay ALL;
+set;
+set blobdisplay 7;
+set;
+select id, t from bt where id = 1;
+set blob 1;
+set list on;
+select * from bt;
+set blob all;
+select * from bt;
+set blob off;
+select * from bt;
+set;
+set blob 1;
+set list off;
+select 'computed ' || t from bt where id = 1;
+select cast('a literal cast to blob' as blob sub_type text) from rdb$database;
+select list(id) from bt;
+select t, t, u from bt where id = 1;
+set heading off;
+select id, t from bt where id = 1;
+set count on;
+select id, t from bt where id in (1, 2);

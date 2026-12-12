@@ -1,0 +1,27 @@
+--! args: -ch UTF8
+create table cu (id integer, name varchar(10) character set utf8, c5 char(5) character set utf8, w varchar(10) character set win1252, n varchar(10) character set none, i char(6) character set iso8859_1);
+insert into cu values (1, 'plain', 'abc', 'win', 'none', 'iso');
+insert into cu values (2, 'ăîșțâ', 'ĂÎȘȚÂ', 'café', 'ascii', 'éèà');
+insert into cu values (3, '日本語テキスト', '日本', 'x', 'y', 'z');
+insert into cu values (4, '😀 emoji', '😀😀', 'x', 'y', 'z');
+insert into cu values (5, 'ten chars!', 'five5', 'ten chars!', 'ten chars!', 'sixsix');
+insert into cu values (6, null, null, null, null, null);
+commit;
+select * from cu;
+select name from cu;
+select c5, id from cu;
+select name as "número", c5 as "日本語の列名", id as "ță" from cu;
+select 'ăîșțâ' as literal, 'é' e, char_length('日本語') n, octet_length('日本語') o from rdb$database;
+select cast(name as varchar(4)) from cu where id = 1;
+set width name 3;
+select name, id from cu;
+set width name;
+set list on;
+select * from cu;
+select name as "número", c5 as "日本語の列名" from cu where id = 3;
+set list off;
+create table "tăbel" ("coloană" integer);
+insert into "tăbel" values (1);
+select * from "tăbel";
+select * from "nu există";
+select 'șir' from rdb$database where 1 = 'ț';

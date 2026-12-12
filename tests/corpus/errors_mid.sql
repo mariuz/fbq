@@ -1,0 +1,28 @@
+-- errors in the middle of a script: the script goes on
+create table em (id integer primary key, v varchar(3));
+insert into em values (1, 'a');
+select 1/0 from rdb$database;
+insert into em values (1, 'dup');
+insert into em values (2, 'too long');
+select * from nosuch;
+select nocolumn from em;
+selec 1 from rdb$database;
+select * from em where;
+insert into em values (3);
+update em set v = 'b' where id = 'x';
+select cast('abc' as integer) from rdb$database;
+select cast('2026-13-45' as date) from rdb$database;
+execute procedure nosuchproc;
+drop table nosuch;
+create table em (id integer);
+alter table em add v varchar(3);
+select id, v from em order by 5;
+select count(*) from em group by nothing;
+select * from em;
+commit;
+select 9223372036854775807 + 1 from rdb$database;
+select 'a' || cast(null as varchar(3)), 10000000000 * 10000000000 from rdb$database;
+select first -1 * from em;
+execute block as begin exception; end;
+select id from em where id = (select id from em union all select id from em);
+select * from em;

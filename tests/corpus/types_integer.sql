@@ -1,0 +1,26 @@
+-- integer types at their limits, and scaled numerics
+create table ti (s smallint, i integer, b bigint, h int128);
+insert into ti values (32767, 2147483647, 9223372036854775807, 170141183460469231731687303715884105727);
+insert into ti values (-32768, -2147483648, -9223372036854775808, -170141183460469231731687303715884105728);
+insert into ti values (0, 0, 0, 0);
+insert into ti values (null, null, null, null);
+commit;
+select * from ti;
+select s, i from ti;
+create table tn (n42 numeric(4,2), n92 numeric(9,2), n184 numeric(18,4), n386 numeric(38,6), d100 decimal(10,0), n1818 numeric(18,18));
+insert into tn values (12.34, 1234567.89, 12345678901234.5678, 12345678901234567890123456789012.123456, 1234567890, 0.123456789012345678);
+insert into tn values (-12.34, -1234567.89, -12345678901234.5678, -12345678901234567890123456789012.123456, -1234567890, -0.123456789012345678);
+insert into tn values (0.05, 0.05, 0.0005, 0.000005, 0, 0.000000000000000005);
+insert into tn values (-0.05, -0.05, -0.0005, -0.000005, 0, -0.000000000000000005);
+insert into tn values (0, 0, 0, 0, 0, 0);
+insert into tn values (327.67, 21474836.47, 922337203685477.5807, 0, 0, 0);
+insert into tn values (-327.68, -21474836.48, -922337203685477.5808, 0, 0, 0);
+commit;
+select * from tn;
+select n42, n92 from tn;
+select n184 from tn;
+select n1818 from tn;
+select 1, -1, 0, 100000 * 100000, 2147483647 + 1 from rdb$database;
+select 1.5, 1.50, -0.001, 123456789.123456789 from rdb$database;
+select cast(5 as smallint) / 2, 5 / 2, 5 / 2.0, 5.00 / 2.00, cast(7 as bigint) * 3 from rdb$database;
+select sum(i), avg(i), count(*), min(b), max(b) from ti;

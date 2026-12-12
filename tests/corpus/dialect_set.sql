@@ -1,0 +1,17 @@
+select 5 / 2 from rdb$database;
+set sql dialect 1;
+select 5 / 2 from rdb$database;
+select cast('2026-12-12 13:14:15' as timestamp) from rdb$database;
+select * from nosuch1;
+set sql dialect 3;
+select 5 / 2 from rdb$database;
+select * from nosuch3;
+set sql dialect 9;
+set sql dialect 0;
+set sql dialect x;
+set sql dialect;
+set sql;
+set sql dialect 2;
+select 5 / 2 from rdb$database;
+select * from nosuch2;
+set sql dialect 3 4;

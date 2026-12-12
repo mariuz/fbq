@@ -1,0 +1,11 @@
+create table tbo (b boolean, id int);
+insert into tbo values (true, 1);
+insert into tbo values (false, 2);
+insert into tbo values (null, 3);
+commit;
+select * from tbo;
+select b from tbo;
+select true, false, unknown, 1 = 1, 1 = 2, null = 1, not b, b is true from tbo;
+select b as a_long_boolean_alias, b from tbo order by id desc;
+set list on;
+select * from tbo;

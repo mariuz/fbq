@@ -1,0 +1,27 @@
+--! nodb: yes
+create database '@DB2@';
+create table n1 (id integer, v varchar(10));
+insert into n1 values (1, 'new db');
+commit;
+select * from n1;
+select rdb$character_set_name from rdb$database;
+create database '@DB2@';
+select 'no database now' from rdb$database;
+connect '@DB2@';
+select * from n1;
+drop database;
+select 'dropped' from rdb$database;
+drop database;
+create database '@DB2@' default character set utf8 page_size 16384;
+select rdb$character_set_name from rdb$database;
+select mon$page_size from mon$database;
+drop database;
+create database '@DB2@' user 'SYSDBA' password 'masterkey' set names 'UTF8' default character set win1252;
+select rdb$character_set_name from rdb$database;
+select mon$character_set_id from mon$attachments where mon$attachment_id = current_connection;
+create table n2 (x integer);
+insert into n2 values (1);
+drop database;
+create database;
+create database '@DB2@' nonsense;
+create schema nonsense_schema_needs_db;

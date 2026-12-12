@@ -1,0 +1,18 @@
+create table tb (b4 binary(4), vb8 varbinary(8), co char(3) character set octets, vo varchar(6) character set octets);
+insert into tb values (x'DEADBEEF', x'0102030405060708', x'FFFEFD', x'00');
+insert into tb values (x'00', x'', x'00', x'');
+insert into tb values (x'41424344', x'4142', x'414243', x'414243');
+insert into tb values (null, null, null, null);
+commit;
+select * from tb;
+select b4 from tb;
+select vb8, vo from tb;
+select gen_uuid() is not null, char_to_uuid('93519227-8D50-4E47-81AA-8F6678C096A1'), uuid_to_char(x'935192278D504E4781AA8F6678C096A1') from rdb$database;
+select crypt_hash('abc' using sha1), hash('abc') from rdb$database;
+select rdb$db_key from tb;
+select rdb$db_key, b4 from tb;
+select t.rdb$db_key as k, t.rdb$db_key from tb t;
+select rdb$db_key from rdb$database;
+set list on;
+select * from tb;
+select rdb$db_key, b4 from tb;

@@ -1,0 +1,12 @@
+create table b1 (id integer);
+select * from nosuch1;
+insert into b1 values (1);
+set bail on;
+select * from b1;
+set bail off;
+select * from nosuch2;
+set bail;
+insert into b1 values (2);
+commit;
+select * from nosuch3;
+select 'not reached' from rdb$database;

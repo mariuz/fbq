@@ -1,0 +1,9 @@
+# Corpus scripts whose output is known to differ from isql's, and why.
+# name<TAB>reason  -  tests/diff.sh reports these as KNOWN instead of DIFF.
+dialect_bad	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
+switch_dup	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
+switch_noarg	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
+switch_unknown	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
+stats	SET STATS prints memory and time figures that differ from run to run (two isql runs differ too); the layout is the same
+unsupported_help	HELP is not implemented
+unsupported_show	SHOW (other than SHOW VERSION) is not implemented

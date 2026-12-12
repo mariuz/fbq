@@ -1,4 +1,4 @@
-// fbq - a persistent statement runner for Firebird, on fb-cpp.
+// fbq --cells : the cell protocol, a persistent statement runner.
 //
 // One process, one attachment, many cells.  A cell is read from stdin up to a
 // line holding only the separator; its answer is written to stdout and closed
@@ -12,6 +12,8 @@
 //   \reconnect                  a fresh attachment: session state is gone
 //   \describe on|off            print each column's name and type first
 //   \quit
+#include "cells.h"
+
 #include "fb-cpp/fb-cpp.h"
 
 #include <cstdio>
@@ -47,7 +49,7 @@ namespace
 	int usage()
 	{
 		std::fputs(
-			"usage: fbq [options] <database>\n"
+			"usage: fbq --cells [options] <database>\n"
 			"  -u <user>      user name      (default $ISC_USER or SYSDBA)\n"
 			"  -p <password>  password       (default $ISC_PASSWORD or masterkey)\n"
 			"  -c <charset>   connection character set\n"
@@ -269,13 +271,13 @@ namespace
 	};
 }  // namespace
 
-int main(int argc, char** argv)
+int fbq::cellsMain(int argc, char** argv)
 {
 	Options options;
 	options.user = envOr("ISC_USER", "SYSDBA");
 	options.password = envOr("ISC_PASSWORD", "masterkey");
 
-	for (int i = 1; i < argc; ++i)
+	for (int i = 0; i < argc; ++i)
 	{
 		const std::string arg = argv[i];
 		const auto value = [&]() -> std::string {

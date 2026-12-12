@@ -40,5 +40,5 @@ got=$(printf '%s\n--\n' \
     'select cast(2.5 as double precision) as x from rdb$database' \
     '\autocommit on' \
     'drop table fbq_smoke' \
-    | "$FBQ" -s -- "$1" 2>&1)
+    | "$FBQ" --cells -s -- "$1" 2>&1)
 if [ "$got" = "$want" ]; then echo "PASS smoke"; else echo "FAIL smoke"; diff <(echo "$want") <(echo "$got"); exit 1; fi

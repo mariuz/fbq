@@ -29,7 +29,14 @@ target_include_directories(fbcpp PUBLIC "${FBCPP_DIR}" "${FIREBIRD_INCLUDE_DIR}"
 target_compile_definitions(fbcpp PUBLIC BOOST_DLL_USE_STD_FS)
 target_link_libraries(fbcpp PUBLIC Boost::headers ${CMAKE_DL_LIBS} Threads::Threads)
 
-add_executable(fbq src/fbq.cpp)
+add_executable(fbq
+    src/main.cpp
+    src/cells.cpp
+    src/lexer.cpp
+    src/session.cpp
+    src/statement.cpp
+    src/format.cpp)
+target_compile_options(fbq PRIVATE -Wall)
 target_link_libraries(fbq PRIVATE fbcpp)
 set_target_properties(fbq PROPERTIES BUILD_RPATH "${FIREBIRD_LIB_DIR}" INSTALL_RPATH "${FIREBIRD_LIB_DIR}")
 install(TARGETS fbq RUNTIME DESTINATION bin)

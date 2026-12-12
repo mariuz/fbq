@@ -213,6 +213,138 @@ namespace fbq
 			return text;
 		}
 
+		// The fast paths below produce what the snprintf calls do, for the
+		// values that fit their column - which is every value unless the
+		// column is narrower than its type.
+
+		// A scaled integer as text: digits, with the point `-scale` digits
+		// from the right.  Returns the length; the text ends at buffer + 48.
+		unsigned scaledDigits(long long value, int scale, char* buffer, const char*& start)
+		{
+			char* const end = buffer + 48;
+			char* p = end;
+			const bool negative = value < 0;
+			auto magnitude = negative ? 0ULL - static_cast<unsigned long long>(value) : static_cast<unsigned long long>(value);
+			int decimals = -scale;
+
+			do
+			{
+				*--p = static_cast<char>('0' + magnitude % 10);
+				magnitude /= 10;
+
+				if (--decimals == 0)
+				{
+					*--p = '.';
+
+					if (!magnitude)
+						*--p = '0';
+				}
+			} while (magnitude);
+
+			if (decimals > 0)
+			{
+				while (decimals-- > 0)
+					*--p = '0';
+
+				*--p = '.';
+				*--p = '0';
+			}
+
+			if (negative)
+				*--p = '-';
+
+			start = p;
+			return static_cast<unsigned>(end - p);
+		}
+
+		void twoDigits(char* p, unsigned value)
+		{
+			p[0] = static_cast<char>('0' + value / 10 % 10);
+			p[1] = static_cast<char>('0' + value % 10);
+		}
+
+		void fourDigits(char* p, unsigned value)
+		{
+			twoDigits(p, value / 100);
+			twoDigits(p + 2, value % 100);
+		}
+
+		// Firebird's date: days since 1858-11-17.
+		bool decodeDate(int date, unsigned& year, unsigned& month, unsigned& day)
+		{
+			// outside 0001-01-01 .. 9999-12-31 the library decides
+			if (date < -678575 || date > 2973483)
+				return false;
+
+			long nday = static_cast<long>(date) + 678882;
+			const long century = (4 * nday - 1) / 146097;
+			nday = 4 * nday - 1 - 146097 * century;
+			long d = nday / 4;
+			nday = (4 * d + 3) / 1461;
+			d = 4 * d + 3 - 1461 * nday;
+			d = (d + 4) / 4;
+			long m = (5 * d - 3) / 153;
+			d = 5 * d - 3 - 153 * m;
+			d = (d + 5) / 5;
+			long y = 100 * century + nday;
+
+			if (m < 10)
+				m += 3;
+			else
+			{
+				m -= 9;
+				y += 1;
+			}
+
+			year = static_cast<unsigned>(y);
+			month = static_cast<unsigned>(m);
+			day = static_cast<unsigned>(d);
+			return true;
+		}
+
+		// yyyy-mm-dd, 10 characters
+		void writeDate(char* p, unsigned year, unsigned month, unsigned day)
+		{
+			fourDigits(p, year);
+			p[4] = '-';
+			twoDigits(p + 5, month);
+			p[7] = '-';
+			twoDigits(p + 8, day);
+		}
+
+		// hh:mm:ss.ffff, 13 characters; false for a value that is no time of day
+		bool writeTime(char* p, unsigned time)
+		{
+			if (time >= 24u * 3600u * 10000u)
+				return false;
+
+			const unsigned fractions = time % 10000;
+			const unsigned seconds = time / 10000;
+			twoDigits(p, seconds / 3600);
+			p[2] = ':';
+			twoDigits(p + 3, seconds / 60 % 60);
+			p[5] = ':';
+			twoDigits(p + 6, seconds % 60);
+			p[8] = '.';
+			fourDigits(p + 9, fractions);
+			return true;
+		}
+
+		// text of `size` characters in a column `width` wide, with the
+		// separator; in list mode the text alone is the line
+		void aligned(std::string& line, const char* text, unsigned size, unsigned width, bool right)
+		{
+			if (right)
+				line.append(width - size, ' ');
+
+			line.append(text, size);
+
+			if (!right)
+				line.append(width - size, ' ');
+
+			line += ' ';
+		}
+
 		const char* special(double value)
 		{
 			if (std::isnan(value))
@@ -416,7 +548,14 @@ namespace fbq
 			if (list)
 				out("<null>\n");
 
-			if (type == SQL_TEXT || type == SQL_VARYING || type == SQL_BOOLEAN)
+			if (list)
+				return type;
+
+			const bool left = type == SQL_TEXT || type == SQL_VARYING || type == SQL_BOOLEAN;
+
+			if (length >= 6)
+				aligned(line, "<null>", 6, length, !left);
+			else if (left)
 				put(line, bufferSize, "%-*.*s ", width, width, "<null>");
 			else
 				put(line, bufferSize, "%*.*s ", width, width, "<null>");
@@ -483,6 +622,26 @@ namespace fbq
 				}
 				else
 					std::memcpy(&value, data, sizeof(value));
+
+				if (column.scale <= 0 && column.scale >= -18)
+				{
+					char digits[48];
+					const char* start;
+					const unsigned size = scaledDigits(value, column.scale, digits, start);
+
+					if (size <= length)
+					{
+						if (list)
+						{
+							out(std::string_view{start, size});
+							out("\n");
+						}
+						else
+							aligned(line, start, size, length, true);
+
+						break;
+					}
+				}
 
 				const auto text = numeric(value, width, column.scale);
 
@@ -696,6 +855,24 @@ namespace fbq
 				ISC_TIMESTAMP value;
 				std::memcpy(&value, data, sizeof(value));
 				unsigned year, month, day, hours, minutes, seconds, fractions;
+
+				if (sqlDialect > 1 && length >= 24 && decodeDate(value.timestamp_date, year, month, day) &&
+					writeTime(d + 11, value.timestamp_time))
+				{
+					writeDate(d, year, month, day);
+					d[10] = ' ';
+
+					if (list)
+					{
+						out(std::string_view{d, 24});
+						out("\n");
+					}
+					else
+						aligned(line, d, 24, length, false);
+
+					break;
+				}
+
 				lib.util->decodeDate(value.timestamp_date, &year, &month, &day);
 				lib.util->decodeTime(value.timestamp_time, &hours, &minutes, &seconds, &fractions);
 
@@ -757,6 +934,20 @@ namespace fbq
 				ISC_TIME value;
 				std::memcpy(&value, data, sizeof(value));
 				unsigned hours, minutes, seconds, fractions;
+
+				if (length >= 13 && writeTime(d, value))
+				{
+					if (list)
+					{
+						out(std::string_view{d, 13});
+						out("\n");
+					}
+					else
+						aligned(line, d, 13, length, false);
+
+					break;
+				}
+
 				lib.util->decodeTime(value, &hours, &minutes, &seconds, &fractions);
 				std::snprintf(d, sizeof(d), "%2.2d:%2.2d:%2.2d.%4.4u", hours, minutes, seconds, fractions);
 				put(line, bufferSize, "%-*.*s ", width, width, d);
@@ -803,6 +994,22 @@ namespace fbq
 				ISC_DATE value;
 				std::memcpy(&value, data, sizeof(value));
 				unsigned year, month, day;
+
+				if (length >= 10 && decodeDate(value, year, month, day))
+				{
+					writeDate(d, year, month, day);
+
+					if (list)
+					{
+						out(std::string_view{d, 10});
+						out("\n");
+					}
+					else
+						aligned(line, d, 10, length, false);
+
+					break;
+				}
+
 				lib.util->decodeDate(value, &year, &month, &day);
 				std::snprintf(d, sizeof(d), "%4.4d-%2.2d-%2.2d", year, month, day);
 				put(line, bufferSize, "%-*.*s ", width, width, d);
@@ -814,10 +1021,13 @@ namespace fbq
 
 			case SQL_BOOLEAN:
 				std::strcpy(d, *data ? "<true>" : "<false>");
-				put(line, bufferSize, "%-*.*s ", width, width, d);
 
 				if (list)
 					outf("%s\n", d);
+				else if (length >= 7)
+					aligned(line, d, static_cast<unsigned>(std::strlen(d)), length, false);
+				else
+					put(line, bufferSize, "%-*.*s ", width, width, d);
 				break;
 
 			default:

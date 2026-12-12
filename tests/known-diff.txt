@@ -8,5 +8,5 @@ stats	SET STATS prints memory and time figures that differ from run to run (two 
 switch_fetch_password_bad	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
 show_database	SHOW DATABASE prints the creation time of the scratch database, and each run has its own; everything else on it is the same (the script passes when both databases are created within the same second)
 show_wire_stats	SHOW WIRE_STATISTICS counts the packets of the session so far, and fbq attaches with one packet less than isql; the layout is the same
-wire_stats	SET WIRE_STATS counts packets and bytes, and fbq sends a statement in fewer packets than isql; the layout is the same
+wire_stats	SET WIRE_STATS counts packets and bytes, and fbq sends a statement in fewer packets than isql (and a plain INSERT, UPDATE or DELETE in one round trip instead of two); the layout is the same
 unsupported_misc	SET BULK_INSERT is not implemented; fbq says so on stderr and counts an error

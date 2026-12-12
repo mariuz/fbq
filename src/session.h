@@ -300,6 +300,8 @@ namespace fbq
 		std::string historyFile;
 
 		bool perTableStats = false, wireStats = false, execPathDisplay = false;
+		// one round trip for plain DML; FBQ_FAST_DML=0 in the environment turns it off
+		bool fastDml = true;
 		// (table id, info item) -> count
 		std::map<std::pair<unsigned, unsigned>, long long> tableStats;
 		bool tableStatsInitialized = false;

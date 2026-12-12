@@ -331,6 +331,54 @@ namespace fbq
 		return true;
 	}
 
+	// INSERT, UPDATE, DELETE or MERGE as the first word, and neither RETURNING
+	// (rows to print) nor a parameter anywhere: a statement that is certain
+	// to return nothing.  The test errs on the side of "no".
+	static bool isPlainDml(const std::string& text)
+	{
+		std::size_t pos = 0;
+
+		while (pos < text.size() && std::isspace(static_cast<unsigned char>(text[pos])))
+			++pos;
+
+		std::size_t end = pos;
+
+		while (end < text.size() && std::isalpha(static_cast<unsigned char>(text[end])))
+			++end;
+
+		std::string word = text.substr(pos, end - pos);
+
+		for (auto& c : word)
+			c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+
+		if (word != "INSERT" && word != "UPDATE" && word != "DELETE" && word != "MERGE")
+			return false;
+
+		if (end == text.size() || !std::isspace(static_cast<unsigned char>(text[end])))
+			return false;
+
+		static const char returning[] = "RETURNING";
+
+		for (std::size_t i = end; i < text.size(); ++i)
+		{
+			if (text[i] == '?')
+				return false;
+
+			if ((text[i] == 'R' || text[i] == 'r') && i + 9 <= text.size())
+			{
+				std::size_t k = 0;
+
+				while (k < 9 && std::toupper(static_cast<unsigned char>(text[i + k])) == returning[k])
+					++k;
+
+				if (k == 9)
+					return false;
+			}
+		}
+
+		return true;
+	}
+
 	Session::State Session::processStatement(const std::string& text)
 	{
 		State ret = CONT;
@@ -384,6 +432,22 @@ namespace fbq
 				return SKIP;
 
 			statement = nullptr;
+		}
+
+		// A plain INSERT, UPDATE, DELETE or MERGE has nothing to show but its
+		// errors: one round trip (execute immediate) instead of two (prepare,
+		// execute), as long as no option asks for something of the prepared
+		// statement.
+		if (fastDml && isPlainDml(text) && !plan && !planOnly && !count && !sqldaDisplay && !stats &&
+			!perTableStats && !wireStats && !execPathDisplay && !statementTimeout && !autoTerm && sqlDialect == 3)
+		{
+			db->execute(&status, userTransaction, 0, text.c_str(), sqlDialect, nullptr, nullptr, nullptr, nullptr);
+
+			if (errmsg())
+				ret = ERR;
+
+			warning();
+			return ret;
 		}
 
 		unsigned flags = fb::IStatement::PREPARE_PREFETCH_METADATA;

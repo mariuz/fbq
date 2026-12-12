@@ -246,6 +246,8 @@ namespace fbq
 		  charsetSchema{o.charsetSchema},
 		  charset{o.charset}
 	{
+		if (const char* fast = std::getenv("FBQ_FAST_DML"); fast && *fast == '0')
+			fastDml = false;
 	}
 
 	Session::~Session()

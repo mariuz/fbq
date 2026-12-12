@@ -7,3 +7,6 @@ switch_unknown	a bad switch prints the usage text, and fbq's usage names fbq and
 stats	SET STATS prints memory and time figures that differ from run to run (two isql runs differ too); the layout is the same
 unsupported_help	HELP is not implemented
 unsupported_show	SHOW (other than SHOW VERSION) is not implemented
+unsupported_extract	metadata extraction (-x, -a) is not implemented; fbq says so and exits 1
+unsupported_misc	SET EXEC_PATH_DISPLAY, PER_TABLE_STATS, WIRE_STATS and BULK_INSERT are not implemented; fbq says so on stderr and counts an error
+switch_fetch_password_bad	a bad switch prints the usage text, and fbq's usage names fbq and its own switches
